@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>席替え</title>
+<style>
+:root{
+  color-scheme:light;
+  --floor:#e9eeec; --paper:#fbfcfb; --ink:#1c2925; --sub:#53645e; --line:#c3cec9;
+  --board:#1f4f40; --board-dark:#163a2f; --desk:#f4e3c1; --desk-edge:#c9a868;
+  --chalk:#ffe27a; --red:#a8322a; --red-bg:#fbeae7;
+  --gap:8px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--floor);color:var(--ink);line-height:1.7;
+  font-family:"BIZ UDPGothic","Hiragino Sans","Noto Sans JP",sans-serif;font-size:16px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid #2b7fd0;outline-offset:2px}
+[hidden]{display:none!important}
+h1,h2,h3,p{margin:0}
+
+header{background:var(--paper);border-bottom:1px solid var(--line)}
+.bar{max-width:1120px;margin:auto;padding:12px 20px 0;display:flex;flex-wrap:wrap;gap:4px 32px;align-items:center}
+h1{font-size:20px;padding-bottom:12px}
+nav{display:flex;flex-wrap:wrap}
+nav button{background:none;border:0;border-bottom:4px solid transparent;padding:8px 16px 10px;min-height:44px;color:var(--sub)}
+nav button:hover{color:var(--ink)}
+nav button[aria-current]{border-color:var(--board);color:var(--ink);font-weight:700}
+
+main{max-width:1120px;margin:auto;padding:24px 20px 64px}
+.head{margin-bottom:20px}
+h2{font-size:24px;line-height:1.4}
+.head p,.hint{color:var(--sub)}
+.hint{font-size:14px}
+h3{font-size:17px;margin-bottom:8px}
+.split{display:grid;grid-template-columns:320px minmax(0,1fr);gap:28px;align-items:start}
+.side{display:grid;gap:24px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+.btn{background:var(--paper);border:1px solid #8fa099;border-radius:6px;padding:7px 14px;min-height:44px}
+.btn:hover{background:#fff;border-color:var(--ink)}
+.btn.main{background:var(--board);border-color:var(--board);color:#fff;font-weight:700;padding-inline:24px}
+.btn.main:hover{background:var(--board-dark)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.link{background:none;border:0;text-decoration:underline;color:var(--sub);padding:8px 4px;min-height:40px}
+.link:hover{color:var(--red)}
+select,textarea{background:#fff;border:1px solid #8fa099;border-radius:6px;padding:9px 10px;width:100%}
+textarea{min-height:440px;resize:vertical;line-height:1.75}
+label{display:grid;gap:4px;font-size:14px}
+label select{font-size:16px}
+.stepper{display:flex;align-items:center;gap:8px}
+.stepper>span:first-child{width:5.5em}
+.stepper b{min-width:2.2em;text-align:center;font-size:20px;font-variant-numeric:tabular-nums}
+.stepper .btn{width:44px;padding:0;font-size:20px}
+.next{margin-top:28px;display:flex;justify-content:flex-end}
+
+.alert{background:var(--red-bg);border:1px solid #dda7a1;color:#7c211b;border-radius:6px;padding:10px 14px;margin-bottom:20px}
+.alert p+p{margin-top:4px}
+.list{list-style:none;margin:12px 0 0;padding:0;border-top:1px solid var(--line)}
+.list li{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:4px 0;overflow-wrap:anywhere}
+.list small{display:block;color:var(--sub);font-size:13px}
+.list .bad small{color:var(--red)}
+.list .link{flex:none}
+.form{display:grid;gap:10px}
+
+/* 教室 */
+.scroll{overflow-x:auto;padding:4px}
+.room{min-width:var(--minw);display:flex;flex-direction:column;gap:22px}
+.room.flip{flex-direction:column-reverse}
+.blackboard{background:var(--board);color:#eef6f0;text-align:center;border-radius:3px;border-bottom:5px solid var(--desk-edge);padding:5px;width:64%;margin-inline:auto;font-size:14px;letter-spacing:.3em;text-indent:.3em}
+.seats{display:grid;gap:var(--gap)}
+.seat{container-type:inline-size;height:58px;border-radius:5px;padding:0;display:grid;place-items:center;overflow:hidden;width:100%;
+  background:var(--desk);border:1px solid var(--desk-edge);border-bottom-width:4px}
+.seat span{font-size:clamp(9px,calc(88cqw / var(--n,4)),25px);line-height:1.2;word-break:keep-all;text-align:center}
+button.seat:hover{border-color:var(--ink)}
+.seat.none{background:transparent;border:1px dashed #a3b2ac;color:var(--sub)}
+.seat.blank{visibility:hidden}
+.seat.vacant{background:transparent;border:1px solid var(--line)}
+.seat.fixed{background:var(--chalk);border-color:#a98412;font-weight:700}
+.aisle{border:0;background:none;padding:0;position:relative;border-radius:4px;min-height:44px}
+button.aisle::before{content:"";position:absolute;inset:0 calc(50% - .5px);background:#b9c5c0}
+button.aisle:hover{background:#d3deda}
+button.aisle.on{background:#cfdad5;writing-mode:vertical-rl;font-size:13px;color:var(--sub);letter-spacing:.3em}
+button.aisle.on::before{display:none}
+
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:24px;align-items:center}
+.tools .grow{flex:1}
+.reveal .seat span{animation:pop .3s both;animation-delay:calc(var(--i) * 45ms)}
+@keyframes pop{from{opacity:0;transform:translateY(8px)}}
+@media (prefers-reduced-motion:reduce){.reveal .seat span{animation:none}}
+.printhead{display:none}
+
+/* 発表画面: 条件や設定を一切見せない */
+.present header,.present .head,.present .normal{display:none!important}
+.present main{max-width:none;padding:20px 3vw}
+.present .tools{justify-content:center;margin-bottom:20px}
+.present .room .seat{height:max(40px,calc((100vh - 215px) / var(--rows) - var(--gap)))}
+.present .seat span{font-size:clamp(10px,calc(88cqw / var(--n,4)),44px)}
+body:not(.present) .only-present{display:none}
+
+@media (max-width:820px){
+  .split{grid-template-columns:minmax(0,1fr)}
+  nav button{padding-inline:10px}
+  .bar,main{padding-inline:14px}
+  textarea{min-height:300px}
+}
+@media print{
+  @page{size:A4 landscape;margin:10mm}
+  body{background:#fff}
+  header,.head,.tools,.alert{display:none!important}
+  main{padding:0;max-width:none}
+  .printhead{display:flex;justify-content:space-between;margin-bottom:5mm;font-size:18px}
+  .scroll{overflow:visible;padding:0}
+  .room{min-width:0;gap:5mm}
+  .room .seat{height:calc(140mm / var(--rows) - var(--gap))!important;background:#fff;border:1px solid #333}
+  .seat.vacant{border-color:#bbb}
+  .blackboard{background:#fff;color:#000;border:1px solid #333}
+  .seat span{animation:none!important}
+}
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <h1>席替え</h1>
+  <nav aria-label="手順">
+    <button data-tab="layout">1. 教室</button>
+    <button data-tab="roster">2. 名簿</button>
+    <button data-tab="rules">3. 条件</button>
+    <button data-tab="result">4. 席替え</button>
+  </nav>
+</div></header>
+<main>
+
+<section id="layout">
+  <div class="head"><h2>教室の形を決める</h2><p>席を押すと、その席をなくしたり戻したりできます。列のあいだを押すと通路になります。</p></div>
+  <div class="split">
+    <div class="side">
+      <div class="form">
+        <div class="stepper"><span>横の列</span><button class="btn" data-step="cols,-1" aria-label="列を減らす">−</button><b id="cols"></b><button class="btn" data-step="cols,1" aria-label="列を増やす">＋</button></div>
+        <div class="stepper"><span>縦の行</span><button class="btn" data-step="rows,-1" aria-label="行を減らす">−</button><b id="rows"></b><button class="btn" data-step="rows,1" aria-label="行を増やす">＋</button></div>
+      </div>
+      <div><h3>通路の入れ方</h3><div class="row">
+        <button class="btn" data-aisle="1">1列ずつ</button><button class="btn" data-aisle="2">2列ずつ</button><button class="btn" data-aisle="0">なし</button>
+      </div></div>
+      <p id="seatCount" aria-live="polite"></p>
+    </div>
+    <div class="scroll" id="layoutMap"></div>
+  </div>
+  <div class="next"><button class="btn main" data-tab="roster">名簿へ進む</button></div>
+</section>
+
+<section id="roster" hidden>
+  <div class="head"><h2>生徒の名前を入れる</h2><p>1行に1人ずつ書きます。Excelの名前の列をコピーして貼り付けることもできます。</p></div>
+  <div id="rosterAlert"></div>
+  <div class="split">
+    <label>名簿<textarea id="names" spellcheck="false" placeholder="山田 太郎&#10;佐藤 花子"></textarea></label>
+    <div class="side">
+      <p id="rosterCount" aria-live="polite"></p>
+      <p class="hint">名前や条件は、このパソコンのこのブラウザの中だけに自動で保存されます。外部には送信しません。共用のパソコンでは、使い終わったら消してください。</p>
+      <div><button class="link" id="wipe">保存した内容をすべて消す</button></div>
+    </div>
+  </div>
+  <div class="next"><button class="btn main" data-tab="rules">条件へ進む</button></div>
+</section>
+
+<section id="rules" hidden>
+  <div class="head"><h2>条件を決める</h2><p>条件のない生徒はランダムに配置されます。条件がなければ、そのまま席替えへ進めます。</p></div>
+  <div id="rulesAlert"></div>
+  <div class="split">
+    <div class="side">
+      <div><h3>離したい生徒</h3>
+        <div class="form">
+          <label>生徒<select id="pa"></select></label>
+          <label>離す相手<select id="pb"></select></label>
+          <label>離し方<select id="pd">
+            <option value="side">前後左右にしない</option>
+            <option value="around" selected>前後左右とななめにしない</option>
+            <option value="far">あいだを2席以上あける</option>
+          </select></label>
+          <div><button class="btn" id="addPair">追加する</button></div>
+          <p class="hint">通路をはさんでいても、隣の列は「隣」として数えます。</p>
+        </div>
+        <ul class="list" id="pairs"></ul>
+      </div>
+    </div>
+    <div>
+      <h3>席を固定する生徒</h3>
+      <div class="form" style="margin-bottom:20px">
+        <label style="max-width:320px">生徒<select id="fx"></select></label>
+        <p class="hint" id="fixHint" aria-live="polite"></p>
+      </div>
+      <div class="scroll" id="rulesMap"></div>
+      <ul class="list" id="fixes"></ul>
+    </div>
+  </div>
+  <div class="next"><button class="btn main" data-tab="result">席替えへ進む</button></div>
+</section>
+
+<section id="result" hidden>
+  <div class="head"><h2>席替えをする</h2><p>生徒に見せるときは「発表画面」を使うと、条件や設定が映りません。</p></div>
+  <div id="resultAlert" role="alert"></div>
+  <div class="tools">
+    <button class="btn main" id="go">席替えする</button>
+    <button class="btn normal" id="undo">ひとつ前の結果に戻す</button>
+    <span class="grow normal"></span>
+    <button class="btn" id="flip"></button>
+    <button class="btn normal" id="print">印刷</button>
+    <button class="btn normal" id="present">発表画面</button>
+    <button class="btn only-present" id="leave">終わる</button>
+  </div>
+  <div class="printhead"><b>座席表</b><span id="date"></span></div>
+  <div class="scroll" id="resultMap"></div>
+</section>
+</main>
+
+<script id="solver">
+// 席の割り当て。画面には依存しない。
+function apart(p, q, how) {
+  const r = Math.abs(p.r - q.r), c = Math.abs(p.c - q.c);
+  if (how === 'side') return r + c > 1;
+  return Math.max(r, c) >= (how === 'far' ? 3 : 2);
+}
+function shuffled(list) {
+  const a = list.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+// students:[名前] seats:[{r,c}] fixed:{名前:席番号} pairs:[{a,b,how}]
+// 戻り値 {seatOf:{名前:席番号}} または {fail:'impossible'|'notfound'}
+function solve(students, seats, fixed, pairs) {
+  if (students.length > seats.length) return { fail: 'impossible' };
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const taken = new Set(Object.values(fixed));
+  const open = seats.map((_, i) => i).filter(i => !taken.has(i));
+  const free = students.filter(s => !has(fixed, s));
+  const good = m => pairs.every(p => apart(seats[m[p.a]], seats[m[p.b]], p.how));
+  const start = () => Object.assign(Object.create(null), fixed);
+
+  // まず完全にランダムな並びを試す(条件を満たす並びがどれも同じ確率で選ばれる)
+  for (let t = 0; t < 3000; t++) {
+    const order = shuffled(open), m = start();
+    free.forEach((s, i) => { m[s] = order[i]; });
+    if (good(m)) return { seatOf: m };
+  }
+
+  // 条件が厳しいときは、条件のある生徒から順に探索する
+  const links = new Map(free.map(s => [s, []]));
+  for (const p of pairs) {
+    if (links.has(p.a)) links.get(p.a).push([p.b, p.how]);
+    if (links.has(p.b)) links.get(p.b).push([p.a, p.how]);
+    if (has(fixed, p.a) && has(fixed, p.b) && !apart(seats[fixed[p.a]], seats[fixed[p.b]], p.how)) return { fail: 'impossible' };
+  }
+  const hard = free.filter(s => links.get(s).length);
+  function search(limit) {
+    let nodes = 0;
+    const m = start(), used = new Set();
+    const options = s => open.filter(i => !used.has(i) &&
+      links.get(s).every(([o, how]) => m[o] === undefined || apart(seats[i], seats[m[o]], how)));
+    function step(left) {
+      if (!left.length) return true;
+      if (++nodes > limit) return null;
+      let best = null, opts = null;
+      for (const s of left) {
+        const o = options(s);
+        if (!o.length) return false;
+        if (!opts || o.length < opts.length) { best = s; opts = o; }
+      }
+      const rest = left.filter(s => s !== best);
+      for (const i of shuffled(opts)) {
+        m[best] = i; used.add(i);
+        const ok = step(rest);
+        if (ok !== false) return ok;
+        delete m[best]; used.delete(i);
+      }
+      return false;
+    }
+    const ok = step(shuffled(hard));
+    if (!ok) return ok;
+    const others = shuffled(open.filter(i => !used.has(i)));
+    free.filter(s => m[s] === undefined).forEach((s, i) => { m[s] = others[i]; });
+    return m;
+  }
+  for (const limit of [...Array(20).fill(300), 6000]) {
+    const m = search(limit);
+    if (m) return { seatOf: m };
+    if (m === false) return { fail: 'impossible' };
+  }
+  return { fail: 'notfound' };
+}
+</script>
+
+<script>
+const $ = id => document.getElementById(id);
+const KEY = 'sekigae-v1', MAX = 10;
+const HOW = { side: '前後左右にしない', around: '前後左右とななめにしない', far: 'あいだを2席以上あける' };
+const blank = () => ({ rows: 6, cols: 6, off: [], aisles: [1, 3], names: [], pairs: [], fixed: [], result: null, prev: null, flip: false, tab: 'layout' });
+let S = blank(), saveFailed = false;
+try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { /* 保存なし */ }
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); saveFailed = false; } catch (e) { saveFailed = true; }
+}
+
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const id = (r, c) => r + ',' + c;
+const at = k => { const [r, c] = k.split(',').map(Number); return { r, c }; };
+const isSeat = k => { const p = at(k); return p.r < S.rows && p.c < S.cols && !S.off.includes(k); };
+const seatName = k => { const p = at(k); return `前から${p.r + 1}行目・左から${p.c + 1}列目`; };
+function seatKeys() {
+  const out = [];
+  for (let r = 0; r < S.rows; r++) for (let c = 0; c < S.cols; c++) if (isSeat(id(r, c))) out.push(id(r, c));
+  return out;
+}
+const dupes = () => [...new Set(S.names.filter((n, i) => S.names.indexOf(n) !== i))];
+
+function problems() {
+  const out = [], n = S.names.length, m = seatKeys().length;
+  if (dupes().length) out.push(`同じ名前があります: ${dupes().join('、')}。区別できるように書き分けてください。`);
+  if (n > m) out.push(`席が${n - m}つ足りません。教室の席を増やしてください。`);
+  for (const f of S.fixed) {
+    if (!S.names.includes(f.name)) out.push(`固定した「${f.name}」が名簿にいません。`);
+    else if (!isSeat(f.seat)) out.push(`「${f.name}」を固定した席が教室にありません。`);
+  }
+  for (const p of S.pairs) {
+    const miss = [p.a, p.b].filter(x => !S.names.includes(x));
+    if (miss.length) { out.push(`離したい生徒の「${miss.join('」「')}」が名簿にいません。`); continue; }
+    const a = S.fixed.find(f => f.name === p.a), b = S.fixed.find(f => f.name === p.b);
+    if (a && b && !apart(at(a.seat), at(b.seat), p.how)) out.push(`「${p.a}」と「${p.b}」は離す条件ですが、固定した席が近すぎます。`);
+  }
+  return out;
+}
+
+// 名簿・教室・条件が変わって合わなくなった結果は残さない
+function valid(res) {
+  if (!res) return false;
+  const placed = Object.values(res), seat = n => Object.keys(res).find(k => res[k] === n);
+  return placed.length === S.names.length && S.names.every(n => placed.includes(n)) && Object.keys(res).every(isSeat)
+    && S.fixed.every(f => res[f.seat] === f.name)
+    && S.pairs.every(p => seat(p.a) && seat(p.b) && apart(at(seat(p.a)), at(seat(p.b)), p.how));
+}
+
+function drawRoom(box, opt) {
+  const flip = !!opt.flip, edit = !!opt.edit;
+  const room = el('div', 'room' + (flip ? ' flip' : '') + (opt.reveal ? ' reveal' : ''));
+  room.style.setProperty('--rows', S.rows);
+  room.style.setProperty('--minw', S.cols * 76 + (edit ? S.cols * 28 : 0) + 'px');
+  room.append(el('div', 'blackboard', '黒板'));
+  const grid = el('div', 'seats'), order = [...Array(S.cols).keys()], rows = [...Array(S.rows).keys()];
+  if (flip) { order.reverse(); rows.reverse(); }
+  const tracks = [], colAt = {};
+  order.forEach((c, i) => {
+    tracks.push('minmax(0,1fr)'); colAt[c] = tracks.length;
+    if (i === S.cols - 1) return;
+    const g = Math.min(c, order[i + 1]), on = S.aisles.includes(g);
+    if (!edit && !on) return;
+    tracks.push(on ? '30px' : '18px');
+    if (edit) {
+      const b = el('button', 'aisle' + (on ? ' on' : ''), on ? '通路' : '');
+      b.dataset.key = 'aisle' + g;
+      b.setAttribute('aria-pressed', on);
+      b.setAttribute('aria-label', `${g + 1}列目と${g + 2}列目のあいだの通路`);
+      b.style.gridColumn = tracks.length; b.style.gridRow = `1 / span ${S.rows}`;
+      b.onclick = () => { S.aisles = on ? S.aisles.filter(x => x !== g) : [...S.aisles, g]; update(); };
+      grid.append(b);
+    }
+  });
+  grid.style.gridTemplateColumns = tracks.join(' ');
+  const mix = opt.reveal ? shuffled([...Array(S.rows * S.cols).keys()]) : null;
+  let i = 0;
+  rows.forEach((r, ri) => order.forEach(c => {
+    const k = id(r, c), info = opt.seat(k), e = el(info.click ? 'button' : 'div', 'seat ' + (info.cls || ''));
+    e.style.gridColumn = colAt[c]; e.style.gridRow = ri + 1;
+    if (info.text) {
+      const s = el('span', '', info.text);
+      s.style.setProperty('--n', Math.max(5, [...info.text].reduce((w, ch) => w + (/[\x20-\x7e]/.test(ch) ? .6 : 1), 0)));
+      if (mix) s.style.setProperty('--i', mix[i]);
+      e.append(s);
+    }
+    if (info.click) { e.dataset.key = 'seat' + k; e.setAttribute('aria-label', `${seatName(k)} ${info.label || ''}`); e.onclick = info.click; }
+    i++; grid.append(e);
+  }));
+  room.append(grid); box.replaceChildren(room);
+}
+
+function showAlert(box, lines) {
+  box.replaceChildren();
+  if (!lines.length) return;
+  const a = el('div', 'alert'); lines.forEach(t => a.append(el('p', '', t))); box.append(a);
+}
+function fillSelect(sel, skip) {
+  const keep = sel.value;
+  sel.replaceChildren(new Option('選んでください', ''));
+  S.names.forEach((n, i) => { if (!skip.includes(n)) sel.add(new Option(`${i + 1}. ${n}`, n)); });
+  sel.value = [...sel.options].some(o => o.value === keep) ? keep : '';
+}
+function item(title, sub, bad, remove) {
+  const li = el('li', bad ? 'bad' : ''), d = el('div', '', title); d.append(el('small', '', sub));
+  const b = el('button', 'link', '取り消す'); b.setAttribute('aria-label', `${title}の条件を取り消す`); b.onclick = remove;
+  li.append(d, b); return li;
+}
+
+function drawLayout() {
+  $('cols').textContent = S.cols; $('rows').textContent = S.rows;
+  const m = seatKeys().length, n = S.names.length;
+  $('seatCount').textContent = `席の数: ${m}` + (n ? `(生徒 ${n}人)` : '');
+  drawRoom($('layoutMap'), { edit: true, seat: k => ({
+    cls: isSeat(k) ? '' : 'none', text: isSeat(k) ? '' : 'なし', label: isSeat(k) ? '席あり' : '席なし',
+    click: () => { S.off = S.off.includes(k) ? S.off.filter(x => x !== k) : [...S.off, k]; update(); } }) });
+}
+function drawRoster() {
+  const n = S.names.length, m = seatKeys().length;
+  $('rosterCount').textContent = `生徒 ${n}人・席 ${m}` + (n && m > n ? `。${m - n}席が空席になり、場所はランダムに決まります。空席の場所を決めたいときは「教室」でその席をなくしてください。` : '');
+  const out = [];
+  if (dupes().length || n > m) out.push(...problems().slice(0, (dupes().length ? 1 : 0) + (n > m ? 1 : 0)));
+  if (saveFailed) out.push('このブラウザでは保存できません。画面を閉じると内容が消えます。');
+  showAlert($('rosterAlert'), out);
+}
+function drawRules(extra) {
+  showAlert($('rulesAlert'), [...problems(), ...(extra || [])]);
+  fillSelect($('pa'), []); fillSelect($('pb'), $('pa').value ? [$('pa').value] : []); fillSelect($('fx'), []);
+  $('addPair').disabled = !($('pa').value && $('pb').value);
+  const who = $('fx').value;
+  $('fixHint').textContent = !S.names.length ? '先に「名簿」で生徒の名前を入れてください。'
+    : who ? `「${who}」を座らせる席を押してください。` : '生徒を選んでから、座らせる席を押します。';
+  $('pairs').replaceChildren(...S.pairs.map(p => item(`${p.a} と ${p.b}`, HOW[p.how], [p.a, p.b].some(x => !S.names.includes(x)),
+    () => { S.pairs = S.pairs.filter(x => x !== p); update(); })));
+  $('fixes').replaceChildren(...S.fixed.map(f => item(f.name, isSeat(f.seat) ? seatName(f.seat) : '席がありません', !isSeat(f.seat) || !S.names.includes(f.name),
+    () => { S.fixed = S.fixed.filter(x => x !== f); update(); })));
+  drawRoom($('rulesMap'), { seat: k => {
+    if (!isSeat(k)) return { cls: 'blank' };
+    const f = S.fixed.find(x => x.seat === k);
+    return { cls: f ? 'fixed' : '', text: f && f.name, label: f ? `${f.name}を固定中` : '', click: () => {
+      const name = $('fx').value;
+      if (!name) { $('fx').focus(); return; }
+      S.fixed = S.fixed.filter(x => x.name !== name && x.seat !== k); S.fixed.push({ name, seat: k });
+      $('fx').value = ''; update();
+    } };
+  } });
+}
+function drawResult(reveal) {
+  $('undo').disabled = !valid(S.prev);
+  $('flip').textContent = S.flip ? '生徒から見た向きにする' : '先生から見た向きにする';
+  $('print').disabled = !S.result;
+  $('go').textContent = S.result ? 'もう一度席替えする' : '席替えする';
+  drawRoom($('resultMap'), { flip: S.flip, reveal, seat: k => {
+    if (!isSeat(k)) return { cls: 'blank' };
+    const n = S.result && S.result[k];
+    return { cls: S.result && !n ? 'vacant' : '', text: n };
+  } });
+}
+const draw = { layout: drawLayout, roster: drawRoster, rules: drawRules, result: () => { showAlert($('resultAlert'), []); drawResult(); } };
+function update() {
+  if (S.result && !valid(S.result)) S.result = null;
+  save();
+  const key = document.activeElement && document.activeElement.dataset.key;
+  for (const t of Object.keys(draw)) $(t).hidden = t !== S.tab;
+  document.querySelectorAll('nav button').forEach(b => b.dataset.tab === S.tab ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'));
+  draw[S.tab]();
+  if (key) { const e = $(S.tab).querySelector(`[data-key="${key}"]`); if (e) e.focus(); }
+}
+
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; update(); scrollTo(0, 0); });
+document.querySelectorAll('[data-step]').forEach(b => b.onclick = () => {
+  const [k, d] = b.dataset.step.split(','); S[k] = Math.min(MAX, Math.max(1, S[k] + Number(d))); update();
+});
+document.querySelectorAll('[data-aisle]').forEach(b => b.onclick = () => {
+  const n = Number(b.dataset.aisle); S.aisles = [];
+  if (n) for (let c = n - 1; c < MAX - 1; c += n) S.aisles.push(c);
+  update();
+});
+
+$('names').value = S.names.join('\n');
+$('names').oninput = () => {
+  S.names = $('names').value.split(/\r?\n/).map(x => x.replace(/[\s\u3000]+/g, ' ').trim()).filter(Boolean);
+  update();
+};
+// 1人だけ書き直したときは、その生徒の条件を新しい名前に引き継ぐ
+let before = S.names;
+$('names').onfocus = () => { before = S.names; };
+$('names').onblur = () => {
+  const now = S.names;
+  if (now.length === before.length) {
+    const map = new Map();
+    now.forEach((n, i) => { if (n !== before[i] && !before.includes(n) && !now.includes(before[i])) map.set(before[i], n); });
+    const to = n => map.get(n) || n;
+    S.pairs = S.pairs.map(p => ({ ...p, a: to(p.a), b: to(p.b) }));
+    S.fixed = S.fixed.map(f => ({ ...f, name: to(f.name) }));
+  }
+  before = now; save();
+};
+$('wipe').onclick = () => {
+  if (!confirm('名簿・条件・教室の形・席替えの結果をすべて消します。元に戻せません。')) return;
+  S = Object.assign(blank(), { tab: 'roster' }); $('names').value = ''; before = []; update();
+  try { localStorage.removeItem(KEY); } catch (e) { /* 保存なし */ }
+};
+
+$('pa').onchange = $('pb').onchange = $('fx').onchange = () => drawRules();
+$('addPair').onclick = () => {
+  const a = $('pa').value, b = $('pb').value;
+  S.pairs = S.pairs.filter(p => !((p.a === a && p.b === b) || (p.a === b && p.b === a)));
+  S.pairs.push({ a, b, how: $('pd').value });
+  $('pa').value = $('pb').value = ''; update();
+};
+
+$('go').onclick = () => {
+  // この画面は生徒に見られることがあるので、条件の中身や名前は出さない
+  if (!S.names.length) return showAlert($('resultAlert'), ['名簿が空です。「名簿」で生徒の名前を入れてください。']);
+  if (problems().length) return showAlert($('resultAlert'), ['設定に直すところがあります。「条件」の画面で確認してください。']);
+  const keys = seatKeys(), fixed = Object.create(null);
+  S.fixed.forEach(f => { fixed[f.name] = keys.indexOf(f.seat); });
+  const res = solve(S.names, keys.map(at), fixed, S.pairs);
+  if (res.fail) return showAlert($('resultAlert'), [res.fail === 'impossible'
+    ? '今の設定をすべて満たす並び方がありません。「条件」をゆるめてください。'
+    : '並び方が見つかりませんでした。もう一度押すか、「条件」をゆるめてください。']);
+  if (S.result) S.prev = S.result;
+  S.result = {}; S.names.forEach(n => { S.result[keys[res.seatOf[n]]] = n; });
+  save(); showAlert($('resultAlert'), []); drawResult(true);
+};
+$('undo').onclick = () => { [S.result, S.prev] = [S.prev, S.result]; update(); };
+$('flip').onclick = () => { S.flip = !S.flip; save(); drawResult(); };
+$('print').onclick = () => { $('date').textContent = new Date().toLocaleDateString('ja-JP'); print(); };
+function leave() { document.body.classList.remove('present'); if (document.fullscreenElement) document.exitFullscreen(); }
+$('present').onclick = async () => {
+  document.body.classList.add('present'); $('go').focus();
+  try { await document.documentElement.requestFullscreen(); } catch (e) { /* 全画面にできなくても表示は切り替わる */ }
+};
+$('leave').onclick = leave;
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) document.body.classList.remove('present'); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') leave(); });
+update();
+</script>
+</body>
+</html>
