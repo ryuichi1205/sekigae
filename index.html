@@ -46,7 +46,7 @@ h3{font-size:17px;margin-bottom:8px}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .link{background:none;border:0;text-decoration:underline;color:var(--sub);padding:8px 4px;min-height:40px}
 .link:hover{color:var(--red)}
-select,textarea{background:#fff;border:1px solid #8fa099;border-radius:6px;padding:9px 10px;width:100%}
+select,textarea,input{background:#fff;border:1px solid #8fa099;border-radius:6px;padding:9px 10px;width:100%}
 textarea{min-height:440px;resize:vertical;line-height:1.75}
 label{display:grid;gap:4px;font-size:14px}
 label select{font-size:16px}
@@ -54,6 +54,11 @@ label select{font-size:16px}
 .stepper>span:first-child{width:5.5em}
 .stepper b{min-width:2.2em;text-align:center;font-size:20px;font-variant-numeric:tabular-nums}
 .stepper .btn{width:44px;padding:0;font-size:20px}
+.lock{background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:12px 16px;margin-bottom:24px}
+.lock .form{max-width:360px}
+.lock .form:not([hidden]){margin-top:12px}
+.err{color:var(--red);font-size:14px}
+.err:empty{display:none}
 .next{margin-top:28px;display:flex;justify-content:flex-end}
 
 .alert{background:var(--red-bg);border:1px solid #dda7a1;color:#7c211b;border-radius:6px;padding:10px 14px;margin-bottom:20px}
@@ -109,7 +114,7 @@ body:not(.present) .only-present{display:none}
 @media print{
   @page{size:A4 landscape;margin:10mm}
   body{background:#fff}
-  header,.head,.tools,.alert{display:none!important}
+  header,.head,.tools,.alert,.lock{display:none!important}
   main{padding:0;max-width:none}
   .printhead{display:flex;justify-content:space-between;margin-bottom:5mm;font-size:18px}
   .scroll{overflow:visible;padding:0}
@@ -158,7 +163,7 @@ body:not(.present) .only-present{display:none}
     <label>名簿<textarea id="names" spellcheck="false" placeholder="山田 太郎&#10;佐藤 花子"></textarea></label>
     <div class="side">
       <p id="rosterCount" aria-live="polite"></p>
-      <p class="hint">名前や条件は、このパソコンのこのブラウザの中だけに自動で保存されます。外部には送信しません。共用のパソコンでは、使い終わったら消してください。</p>
+      <p class="hint">名前や条件は、このパソコンのこのブラウザの中だけに自動で保存されます。外部には送信しません。離す人や固定する人を見られたくないときは、「条件」の画面でパスワードをかけられます。名簿と席替えの結果にはパスワードはかかりません。共用のパソコンでは、使い終わったら消してください。</p>
       <div><button class="link" id="wipe">保存した内容をすべて消す</button></div>
     </div>
   </div>
@@ -167,6 +172,19 @@ body:not(.present) .only-present{display:none}
 
 <section id="rules" hidden>
   <div class="head"><h2>条件を決める</h2><p>条件のない生徒はランダムに配置されます。条件がなければ、そのまま席替えへ進めます。</p></div>
+  <div class="lock" id="rulesLock" hidden></div>
+  <div id="rulesBody">
+  <div class="lock">
+    <div class="row"><span id="pwState" style="flex:1 1 300px"></span>
+      <button class="btn" id="pwOpen"></button><button class="link" id="pwOff">パスワードを外す</button></div>
+    <form class="form" id="pwForm" hidden>
+      <label>新しいパスワード(6文字以上)<input type="password" id="pw1" autocomplete="new-password" minlength="6" required></label>
+      <label>もう一度入力<input type="password" id="pw2" autocomplete="new-password" required></label>
+      <p class="hint">忘れると条件は取り出せません。ブラウザに「パスワードを保存しますか」と聞かれたら、保存しないでください。</p>
+      <p class="err" id="pwErr" role="alert"></p>
+      <div class="row"><button class="btn main">このパスワードにする</button><button type="button" class="btn" id="pwCancel">やめる</button></div>
+    </form>
+  </div>
   <div id="rulesAlert"></div>
   <div class="split">
     <div class="side">
@@ -196,11 +214,13 @@ body:not(.present) .only-present{display:none}
     </div>
   </div>
   <div class="next"><button class="btn main" data-tab="result">席替えへ進む</button></div>
+  </div>
 </section>
 
 <section id="result" hidden>
   <div class="head"><h2>席替えをする</h2><p>生徒に見せるときは「発表画面」を使うと、条件や設定が映りません。</p></div>
   <div id="resultAlert" role="alert"></div>
+  <div class="lock" id="resultLock" hidden></div>
   <div class="tools">
     <button class="btn main" id="go">席替えする</button>
     <button class="btn normal" id="undo">ひとつ前の結果に戻す</button>
@@ -298,11 +318,81 @@ function solve(students, seats, fixed, pairs) {
 const $ = id => document.getElementById(id);
 const KEY = 'sekigae-v1', MAX = 10;
 const HOW = { side: '前後左右にしない', around: '前後左右とななめにしない', far: 'あいだを2席以上あける' };
-const blank = () => ({ rows: 6, cols: 6, off: [], aisles: [1, 3], names: [], pairs: [], fixed: [], result: null, prev: null, flip: false, tab: 'layout' });
+const blank = () => ({ rows: 6, cols: 6, off: [], aisles: [1, 3], names: [], pairs: [], fixed: [], result: null, prev: null, flip: false, tab: 'layout', sealed: null, renames: [] });
 let S = blank(), saveFailed = false;
 try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { /* 保存なし */ }
+
+// ---- 条件のパスワード ----
+// S.sealed があるとき、離す人と固定する人は暗号文(S.sealed)としてだけ保存する。
+// key はこの画面を閉じるまでメモリにだけ置く。viewing は「条件」画面を開いて見ている間だけ true。
+const canLock = !!(window.crypto && crypto.subtle), ROUNDS = 600000;
+let key = null, viewing = false, sealedText = '';
+const loaded = () => !S.sealed || !!key;
+const b64 = u => btoa(String.fromCharCode(...new Uint8Array(u)));
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function makeKey(pw, salt, rounds) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw.normalize('NFKC')), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: unb64(salt), iterations: rounds }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function seal(k, salt, rounds, text) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  return { salt, rounds, iv: b64(iv), data: b64(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, new TextEncoder().encode(text))) };
+}
+const rulesText = () => JSON.stringify([S.pairs, S.fixed]);
+function write() {
+  const out = { ...S };
+  if (S.sealed) { delete out.pairs; delete out.fixed; }
+  try { localStorage.setItem(KEY, JSON.stringify(out)); saveFailed = false; } catch (e) { saveFailed = true; }
+}
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(S)); saveFailed = false; } catch (e) { saveFailed = true; }
+  write();
+  if (!S.sealed || !key || rulesText() === sealedText) return;
+  const k = key, text = sealedText = rulesText();
+  seal(k, S.sealed.salt, S.sealed.rounds, text).then(x => { if (key === k && sealedText === text) { S.sealed = x; write(); } });
+}
+async function setPassword(pw) {
+  const salt = b64(crypto.getRandomValues(new Uint8Array(16))), k = await makeKey(pw, salt, ROUNDS), text = rulesText();
+  const x = await seal(k, salt, ROUNDS, text);
+  key = k; sealedText = text; S.sealed = x; viewing = true;
+}
+async function unlock(pw) {
+  const x = S.sealed, k = await makeKey(pw, x.salt, x.rounds);
+  let text;
+  try { text = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(x.iv) }, k, unb64(x.data))); } catch (e) { return false; }
+  if (!key) {
+    [S.pairs, S.fixed] = JSON.parse(text); sealedText = text; key = k;
+    (S.renames || []).forEach(m => renameRules(new Map(m))); S.renames = [];
+  }
+  return true;
+}
+function renameRules(map) {
+  const to = n => map.get(n) || n;
+  S.pairs = S.pairs.map(p => ({ ...p, a: to(p.a), b: to(p.b) }));
+  S.fixed = S.fixed.map(f => ({ ...f, name: to(f.name) }));
+}
+function askPassword(box, why, done) {
+  const form = el('form', 'form'), label = el('label', '', 'パスワード'), input = el('input'), err = el('p', 'err'), row = el('div', 'row');
+  input.type = 'password'; input.required = true; input.autocomplete = 'off'; err.setAttribute('role', 'alert');
+  const ok = el('button', 'btn main', '開く'), forget = el('button', 'link', '忘れたので、条件を消してやり直す');
+  forget.type = 'button'; label.append(input); row.append(ok, forget); form.append(label, err, row);
+  form.onsubmit = async e => {
+    e.preventDefault(); ok.disabled = true; err.textContent = '';
+    const good = await unlock(input.value); ok.disabled = false;
+    if (good) return done();
+    input.value = ''; input.focus(); err.textContent = 'パスワードが違います。';
+  };
+  forget.onclick = () => {
+    if (!confirm('離す人と固定する人の設定をすべて消して、パスワードを外します。元に戻せません。名簿と教室の形は残ります。')) return;
+    dropPassword(); S.pairs = []; S.fixed = []; update();
+  };
+  box.replaceChildren(el('p', '', why), form); box.hidden = false; input.focus();
+}
+function dropPassword() { key = null; sealedText = ''; viewing = false; S.sealed = null; S.renames = []; }
+function hideBox(box) { box.hidden = true; box.replaceChildren(); }
+function closePwForm() { $('pwForm').hidden = true; $('pwForm').reset(); $('pwErr').textContent = ''; }
+function clearRules() {
+  for (const x of ['rulesAlert', 'pairs', 'fixes', 'rulesMap', 'pa', 'pb', 'fx', 'fixHint']) $(x).replaceChildren();
+  closePwForm();
 }
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -419,8 +509,21 @@ function drawRoster() {
   if (saveFailed) out.push('このブラウザでは保存できません。画面を閉じると内容が消えます。');
   showAlert($('rosterAlert'), out);
 }
-function drawRules(extra) {
-  showAlert($('rulesAlert'), [...problems(), ...(extra || [])]);
+function drawRules() {
+  const shut = !!S.sealed && !viewing;
+  $('rulesBody').hidden = shut;
+  if (shut) {
+    clearRules();
+    if ($('rulesLock').hidden) askPassword($('rulesLock'), '条件にはパスワードがかかっています。', () => { viewing = true; update(); });
+    return;
+  }
+  hideBox($('rulesLock'));
+  $('pwState').textContent = !canLock ? 'このブラウザではパスワードを使えません。'
+    : S.sealed ? 'パスワードがかかっています。ほかの画面に移ると、この画面は隠れます。'
+    : 'パスワードなし。このブラウザを開いた人は、だれでも条件を見られます。';
+  $('pwOpen').textContent = S.sealed ? 'パスワードを変える' : 'パスワードをかける';
+  $('pwOpen').hidden = !canLock; $('pwOff').hidden = !S.sealed;
+  showAlert($('rulesAlert'), problems());
   fillSelect($('pa'), []); fillSelect($('pb'), $('pa').value ? [$('pa').value] : []); fillSelect($('fx'), []);
   $('addPair').disabled = !($('pa').value && $('pb').value);
   const who = $('fx').value;
@@ -442,7 +545,7 @@ function drawRules(extra) {
   } });
 }
 function drawResult(reveal) {
-  $('undo').disabled = !valid(S.prev);
+  $('undo').disabled = !valid(S.prev) || !loaded();
   $('flip').textContent = S.flip ? '生徒から見た向きにする' : '先生から見た向きにする';
   $('print').disabled = !S.result;
   $('go').textContent = S.result ? 'もう一度席替えする' : '席替えする';
@@ -454,13 +557,16 @@ function drawResult(reveal) {
 }
 const draw = { layout: drawLayout, roster: drawRoster, rules: drawRules, result: () => { showAlert($('resultAlert'), []); drawResult(); } };
 function update() {
+  if (S.tab !== 'rules') { viewing = false; hideBox($('rulesLock')); clearRules(); }
+  hideBox($('resultLock'));
+  if (S.prev && !valid(S.prev)) S.prev = null;
   if (S.result && !valid(S.result)) S.result = null;
   save();
-  const key = document.activeElement && document.activeElement.dataset.key;
+  const spot = document.activeElement && document.activeElement.dataset.key;
   for (const t of Object.keys(draw)) $(t).hidden = t !== S.tab;
   document.querySelectorAll('nav button').forEach(b => b.dataset.tab === S.tab ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'));
   draw[S.tab]();
-  if (key) { const e = $(S.tab).querySelector(`[data-key="${key}"]`); if (e) e.focus(); }
+  if (spot) { const e = $(S.tab).querySelector(`[data-key="${spot}"]`); if (e) e.focus(); }
 }
 
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; update(); scrollTo(0, 0); });
@@ -486,15 +592,14 @@ $('names').onblur = () => {
   if (now.length === before.length) {
     const map = new Map();
     now.forEach((n, i) => { if (n !== before[i] && !before.includes(n) && !now.includes(before[i])) map.set(before[i], n); });
-    const to = n => map.get(n) || n;
-    S.pairs = S.pairs.map(p => ({ ...p, a: to(p.a), b: to(p.b) }));
-    S.fixed = S.fixed.map(f => ({ ...f, name: to(f.name) }));
+    // 鍵がかかっているあいだの書き直しは覚えておき、次に開いたときに条件へ反映する
+    if (loaded()) renameRules(map); else if (map.size) S.renames = [...(S.renames || []), [...map]];
   }
   before = now; save();
 };
 $('wipe').onclick = () => {
   if (!confirm('名簿・条件・教室の形・席替えの結果をすべて消します。元に戻せません。')) return;
-  S = Object.assign(blank(), { tab: 'roster' }); $('names').value = ''; before = []; update();
+  dropPassword(); S = Object.assign(blank(), { tab: 'roster' }); $('names').value = ''; before = []; update();
   try { localStorage.removeItem(KEY); } catch (e) { /* 保存なし */ }
 };
 
@@ -506,7 +611,21 @@ $('addPair').onclick = () => {
   $('pa').value = $('pb').value = ''; update();
 };
 
+$('pwOpen').onclick = () => { $('pwForm').hidden = false; $('pw1').focus(); };
+$('pwCancel').onclick = closePwForm;
+$('pwOff').onclick = () => { if (confirm('パスワードを外します。このブラウザを開いた人は、だれでも条件を見られるようになります。')) { dropPassword(); update(); } };
+$('pwForm').onsubmit = async e => {
+  e.preventDefault();
+  const pw = $('pw1').value;
+  if ([...pw].length < 6) { $('pwErr').textContent = '6文字以上にしてください。'; return; }
+  if (pw !== $('pw2').value) { $('pwErr').textContent = '2つのパスワードが違います。'; return; }
+  $('rulesBody').inert = true;
+  try { await setPassword(pw); } finally { $('rulesBody').inert = false; }
+  closePwForm(); update();
+};
+
 $('go').onclick = () => {
+  if (!loaded()) return askPassword($('resultLock'), '席替えをするには、条件のパスワードを入れてください。条件の中身はここには表示されません。', () => { update(); $('go').click(); });
   // この画面は生徒に見られることがあるので、条件の中身や名前は出さない
   if (!S.names.length) return showAlert($('resultAlert'), ['名簿が空です。「名簿」で生徒の名前を入れてください。']);
   if (problems().length) return showAlert($('resultAlert'), ['設定に直すところがあります。「条件」の画面で確認してください。']);
