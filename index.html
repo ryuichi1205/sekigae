@@ -76,9 +76,11 @@ label select{font-size:16px}
 .room.flip{flex-direction:column-reverse}
 .blackboard{background:var(--board);color:#eef6f0;text-align:center;border-radius:3px;border-bottom:5px solid var(--desk-edge);padding:5px;width:64%;margin-inline:auto;font-size:14px;letter-spacing:.3em;text-indent:.3em}
 .seats{display:grid;gap:var(--gap)}
-.seat{container-type:inline-size;height:58px;border-radius:5px;padding:0;display:grid;place-items:center;overflow:hidden;width:100%;
+.seat{--h:58px;container-type:inline-size;height:var(--h);align-content:center;border-radius:5px;padding:0;display:grid;place-items:center;overflow:hidden;width:100%;
   background:var(--desk);border:1px solid var(--desk-edge);border-bottom-width:4px}
 .seat span{font-size:clamp(9px,calc(88cqw / var(--n,4)),25px);line-height:1.2;word-break:keep-all;text-align:center}
+.seat .no{font-size:clamp(10px,calc(var(--h) * .22),24px);line-height:1.2;font-weight:400;font-variant-numeric:tabular-nums}
+.seat .no+span{font-size:clamp(9px,min(calc(88cqw / var(--n,4)),calc(var(--h) * .42)),44px)}
 button.seat:hover{border-color:var(--ink)}
 .seat.none{background:transparent;border:1px dashed #a3b2ac;color:var(--sub)}
 .seat.blank{visibility:hidden}
@@ -92,16 +94,16 @@ button.aisle.on::before{display:none}
 
 .tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:24px;align-items:center}
 .tools .grow{flex:1}
-.reveal .seat span{animation:pop .3s both;animation-delay:calc(var(--i) * 45ms)}
+.reveal .seat>*{animation:pop .3s both;animation-delay:calc(var(--i) * 45ms)}
 @keyframes pop{from{opacity:0;transform:translateY(8px)}}
-@media (prefers-reduced-motion:reduce){.reveal .seat span{animation:none}}
+@media (prefers-reduced-motion:reduce){.reveal .seat>*{animation:none}}
 .printhead{display:none}
 
 /* 発表画面: 条件や設定を一切見せない */
 .present header,.present .head,.present .normal{display:none!important}
 .present main{max-width:none;padding:20px 3vw}
 .present .tools{justify-content:center;margin-bottom:20px}
-.present .room .seat{height:max(40px,calc((100vh - 215px) / var(--rows) - var(--gap)))}
+.present .room .seat{--h:max(40px,calc((100vh - 215px) / var(--rows) - var(--gap)))}
 .present .seat span{font-size:clamp(10px,calc(88cqw / var(--n,4)),44px)}
 body:not(.present) .only-present{display:none}
 
@@ -119,10 +121,10 @@ body:not(.present) .only-present{display:none}
   .printhead{display:flex;justify-content:space-between;margin-bottom:5mm;font-size:18px}
   .scroll{overflow:visible;padding:0}
   .room{min-width:0;gap:5mm}
-  .room .seat{height:calc(140mm / var(--rows) - var(--gap))!important;background:#fff;border:1px solid #333}
+  .room .seat,.present .room .seat{--h:calc(140mm / var(--rows) - var(--gap));background:#fff;border:1px solid #333}
   .seat.vacant{border-color:#bbb}
   .blackboard{background:#fff;color:#000;border:1px solid #333}
-  .seat span{animation:none!important}
+  .seat>*{animation:none!important}
 }
 </style>
 </head>
@@ -157,7 +159,7 @@ body:not(.present) .only-present{display:none}
 </section>
 
 <section id="roster" hidden>
-  <div class="head"><h2>生徒の名前を入れる</h2><p>1行に1人ずつ書きます。Excelの名前の列をコピーして貼り付けることもできます。</p></div>
+  <div class="head"><h2>生徒の名前を入れる</h2><p>出席番号の順に、1行に1人ずつ書きます。上から1番、2番となり、席替えの結果にも番号が出ます。Excelの名前の列をコピーして貼り付けることもできます。</p></div>
   <div id="rosterAlert"></div>
   <div class="split">
     <label>名簿<textarea id="names" spellcheck="false" placeholder="山田 太郎&#10;佐藤 花子"></textarea></label>
@@ -467,8 +469,9 @@ function drawRoom(box, opt) {
     if (info.text) {
       const s = el('span', '', info.text);
       s.style.setProperty('--n', Math.max(5, [...info.text].reduce((w, ch) => w + (/[\x20-\x7e]/.test(ch) ? .6 : 1), 0)));
-      if (mix) s.style.setProperty('--i', mix[i]);
+      if (info.no) e.append(el('b', 'no', info.no));
       e.append(s);
+      if (mix) for (const x of e.children) x.style.setProperty('--i', mix[i]);
     }
     if (info.click) { e.dataset.key = 'seat' + k; e.setAttribute('aria-label', `${seatName(k)} ${info.label || ''}`); e.onclick = info.click; }
     i++; grid.append(e);
@@ -552,7 +555,7 @@ function drawResult(reveal) {
   drawRoom($('resultMap'), { flip: S.flip, reveal, seat: k => {
     if (!isSeat(k)) return { cls: 'blank' };
     const n = S.result && S.result[k];
-    return { cls: S.result && !n ? 'vacant' : '', text: n };
+    return { cls: S.result && !n ? 'vacant' : '', text: n, no: n && S.names.indexOf(n) + 1 };
   } });
 }
 const draw = { layout: drawLayout, roster: drawRoster, rules: drawRules, result: () => { showAlert($('resultAlert'), []); drawResult(); } };
